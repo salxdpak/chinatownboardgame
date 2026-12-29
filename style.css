@@ -1,0 +1,556 @@
+* { box-sizing: border-box; margin: 0; padding: 0; }
+  body { height: 100vh; height: 100dvh; overflow: hidden; background: #000; font-family: system-ui, sans-serif; }
+
+  /* จอเกมขนาดตายตัว 1280 x 720 */
+  #game {
+    position: absolute; left: 50%; top: 50%;
+    width: 1280px; height: 720px;
+    padding: 12px; gap: 12px;
+    display: grid;
+    grid-template-columns: 960px 1fr;          /* กระดาน | คอลัมน์ขวา */
+    grid-template-rows: 48px 480px 1fr;        /* 48+12+480 = กระดานสูง 540 */
+    grid-template-areas:
+      "board top"
+      "board players"
+      "cards players";
+    background: #1f2a37; color: #fff;
+  }
+  .box {
+    border: 3px dashed; border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 22px; text-align: center; min-width: 0; min-height: 0;
+  }
+  #top     { grid-area: top; display: flex; justify-content: flex-end; align-items: center; border: 3px dashed #9ca3af; border-radius: 8px; padding-right: 6px; gap: 8px; }
+  #board   { grid-area: board; width: 960px; height: 540px; /* 16:9 */ }
+  #board svg { display: block; width: 100%; height: 100%; }
+  #board g { cursor: pointer; }
+  #board text { pointer-events: none; }
+  #board g.hover rect { fill: rgba(251, 146, 60, .75); }
+  #board g.near rect { fill: rgba(253, 230, 138, .65); }
+  #cards   { grid-area: cards;   border-color: #facc15; background: #facc1522; }
+  #players { grid-area: players; border-color: #60a5fa; background: #60a5fa22; }
+
+  #fsBtn, #exportBtn { font: inherit; font-size: 16px; padding: 6px 16px; border: 0; border-radius: 6px; background: #fff; color: #111; cursor: pointer; }
+
+  /* เมนูทดสอบ (กด D) วางทับคอลัมน์ขวา กระดานยังคลิกได้ */
+  #debug { position: absolute; top: 12px; right: 12px; width: 284px; height: 696px; overflow: auto; padding: 12px; background: #111827; border: 2px solid #fb923c; border-radius: 8px; font-size: 14px; }
+  #debug[hidden] { display: none; }
+  #debug h3 { font-size: 15px; margin: 10px 0 6px; }
+  #debug select, #debug button { font: inherit; padding: 4px 8px; margin: 0 4px 4px 0; }
+  #debug pre { white-space: pre-wrap; font: inherit; line-height: 1.5; }
+
+  /* ===== ระบบเกม ===== */
+  #cards.box { flex-direction: column; justify-content: flex-start; font-size: 14px; padding: 2px 8px; overflow: hidden; }
+  #players.box { flex-direction: column; justify-content: flex-start; font-size: 14px; padding: 6px; gap: 6px; overflow: auto; }
+  .bar { display: flex; gap: 10px; align-items: center; justify-content: center; margin: auto 0; }
+  .bar button { font: inherit; padding: 3px 12px; }
+  .hand { display: flex; gap: 8px; width: 100%; overflow-x: auto; justify-content: safe center; }
+  .deed { flex: none; width: 70px; aspect-ratio: 5 / 7; position: relative; border: 3px solid transparent; border-radius: 8px; padding: 0; background: url(assets/BuildingPlot.png) center / cover; cursor: pointer; }
+  .deed span { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); min-width: 46px; background: #fff8e7; color: #9f1d1d; border: 2px solid #9f1d1d; border-radius: 6px; font: bold 24px Arial, sans-serif; }
+  .deed.on, .shoptile.on { border-color: #fff; box-shadow: 0 0 0 3px #fb923c inset; }
+  .shoptile { flex: none; position: relative; width: 92px; height: 96px; padding: 4px; border: 3px solid transparent; border-radius: 8px; background: #374151; color: #fff; cursor: pointer; }
+  .shoptile img { width: 100%; height: 100%; object-fit: contain; }
+  .shoptile span { position: absolute; right: 2px; bottom: 2px; background: #000c; padding: 0 5px; border-radius: 4px; }
+  .draw { flex: none; display: flex; flex-wrap: wrap; align-content: flex-start; gap: 2px; max-width: 180px; }
+  .draw b { width: 100%; }
+  .draw img { width: 30px; height: 30px; object-fit: contain; }
+  .player { width: 100%; border: 2px solid; border-radius: 6px; padding: 4px 8px; text-align: left; }
+  .player.active { background: #ffffff26; }
+
+  .shoptile { touch-action: none; user-select: none; }
+  .shoptile img { pointer-events: none; }
+  .ghost { position: fixed; width: 80px; height: 80px; object-fit: contain; transform: translate(-50%, -60%) rotate(4deg) scale(1.1); filter: drop-shadow(0 10px 8px #0009); pointer-events: none; z-index: 99; }
+  .got { width: 90px; height: 90px; object-fit: contain; animation: got .5s ease-out both; }
+  @keyframes got { from { transform: translateY(-260px) scale(1.8) rotate(-15deg); opacity: 0; } to { transform: none; opacity: 1; } }
+  #cards.box:has(.got) { overflow: visible; }
+
+  .glow rect { filter: drop-shadow(0 0 3px currentColor) drop-shadow(0 0 7px currentColor); }
+  .glow.breathe { animation: breathe 1.6s ease-in-out infinite; }
+  @keyframes breathe { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
+  .drop { animation: drop .7s cubic-bezier(.3, 1.4, .5, 1) both; }
+  @keyframes drop { from { transform: translateY(-48px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+  /* ===== การ์ดยาวเต็มความกว้าง ปุ่มอยู่ขวา ===== */
+  #game { grid-template-areas: "board top" "board players" "cards cards"; }
+  #debug { height: 540px; }
+  #players.box { gap: 4px; }
+  #players h3 { font-size: 15px; }
+  #cards.box { flex-direction: row; align-items: stretch; gap: 12px; }
+  #cards .main { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; }
+  #cards .bar { margin: 0; }
+  #next { align-self: center; flex: none; width: 160px; height: 64px; font: bold 18px system-ui, sans-serif; border: 0; border-radius: 10px; background: #fb923c; color: #111; cursor: pointer; }
+  #next:disabled { background: #4b5563; color: #9ca3af; cursor: default; }
+  .hand { padding-top: 12px; }
+  .deed { transition: transform .15s; }
+  .deed:hover { transform: translateY(-6px); }
+  .deed.on, .deed.on:hover { transform: translateY(-10px); }
+  .deed.deal { animation: deal .5s ease-out backwards; }
+  .deed.out { animation: out .3s ease-in forwards; pointer-events: none; }
+  #cards.box:has(.deal), #cards.box:has(.out), #cards.box:has(.deal) .hand, #cards.box:has(.out) .hand { overflow: visible; }
+  @keyframes deal { from { transform: translateY(-36px) scale(1.08); opacity: 0; } }
+  @keyframes out { to { transform: translateY(36px); opacity: 0; } }
+  #modal { position: absolute; left: 252px; top: 130px; width: 480px; padding: 20px 28px; background: #111827f5; border: 3px solid #fb923c; border-radius: 14px; text-align: center; z-index: 20; }
+  #modal[hidden] { display: none; }
+  #modal h2 { margin-bottom: 12px; font-size: 22px; }
+  #modal .row { display: grid; grid-template-columns: 1fr 1fr 1fr; padding: 6px 0; border-bottom: 1px solid #ffffff22; text-align: left; }
+  #modal p { margin-top: 12px; }
+  #modal button { margin-top: 12px; font: inherit; padding: 6px 20px; }
+
+  /* กรอบเลือกอยู่ด้านนอกการ์ด / ป้ายร้านแสดงเฉพาะภาพ */
+  .hand { padding: 16px 6px 5px; }
+  .deed { width: 66px; border: 0; }
+  .shoptile { width: 88px; height: 88px; padding: 0; border: 0; background: none; border-radius: 8px; transition: transform .15s; }
+  .shoptile img { display: block; object-fit: cover; border-radius: 8px; }
+  .shoptile:hover { transform: translateY(-6px); }
+  .deed.on, .shoptile.on { box-shadow: none; outline: 3px solid #fb923c; outline-offset: 2px; }
+  .shoptile.on, .shoptile.on:hover { transform: translateY(-8px); }
+
+  /* ภาพการ์ดแสดงตามไฟล์ ไม่ตัดมุม */
+  .deed, .shoptile, .shoptile img { border-radius: 0; }
+
+  .deed.on, .shoptile.on { outline-offset: 0; }
+
+  /* ===== แลกเปลี่ยน ===== */
+  .hand.offers { flex-direction: column; justify-content: flex-start; gap: 4px; padding: 4px; max-height: 106px; overflow-y: auto; }
+  .offer { display: flex; gap: 8px; align-items: center; background: #0006; border-radius: 6px; padding: 3px 8px; }
+  .offer span { flex: 1; }
+  .offer img { width: 26px; height: 26px; vertical-align: middle; }
+  .offer button, .chips button, #note { font: inherit; padding: 2px 10px; cursor: pointer; }
+  .side { width: 100%; border: 2px solid; border-radius: 6px; padding: 4px; }
+  .chips { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 3px; margin: 3px 0; }
+  .chips button { min-width: 30px; border: 2px solid transparent; }
+  .chips button.on { background: #fb923c; border-color: #fff; }
+  .chips img { display: block; width: 28px; height: 28px; }
+  #note { width: 100%; cursor: text; }
+
+  /* แผงข้อเสนอ: การ์ดและภาพไม่มีกรอบปุ่ม */
+  i.deed { display: inline-block; font-style: normal; cursor: default; }
+  .deed.mini { width: 40px; flex: none; }
+  .deed.mini span { min-width: 28px; bottom: 3px; font-size: 14px; border-width: 1px; }
+  i.deed.mini { width: 32px; vertical-align: middle; }
+  .chips button[data-tile] { padding: 0; min-width: 0; background: none; border: 0; }
+  .chips button[data-tile] img { width: 40px; height: 40px; }
+  .chips button.on { border: 0; outline: 3px solid #fb923c; outline-offset: 0; }
+  .chips button.deed.on { transform: none; }
+  .chips button.deed:not(.on) { background-color: transparent; }
+  .chips button[data-tile].on { background: none; }
+  #toasts { position: absolute; left: 684px; bottom: 172px; width: 284px; max-height: 244px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; z-index: 15; font-size: 13px; }
+  #toasts[hidden] { display: none; }
+  .toast { flex: none; background: #111827f2; border: 2px solid; border-radius: 10px; padding: 6px 8px; text-align: left; animation: toast .3s ease-out; }
+  .toast div { margin-top: 4px; }
+  .toast img { width: 30px; height: 30px; vertical-align: middle; }
+  .toast button { font: inherit; padding: 3px 14px; cursor: pointer; }
+  .toast.sent { opacity: .85; }
+  @keyframes toast { from { transform: translateX(30px); opacity: 0; } }
+  .lift { animation: lift .4s ease-in both; }
+  @keyframes lift { to { transform: translateY(-40px); opacity: 0; } }
+
+  .chips button.deed.on { background: url(assets/BuildingPlot.png) center / cover; }
+
+  /* scrollbar แบบกำหนดเอง */
+  #toasts, .hand, #players.box { scrollbar-width: thin; scrollbar-color: #fb923c transparent; }
+  @supports selector(::-webkit-scrollbar) {
+    #toasts, .hand, #players.box { scrollbar-width: auto; scrollbar-color: auto; }
+    #toasts::-webkit-scrollbar, .hand::-webkit-scrollbar, #players::-webkit-scrollbar { width: 6px; height: 6px; }
+    #toasts::-webkit-scrollbar-thumb, .hand::-webkit-scrollbar-thumb, #players::-webkit-scrollbar-thumb { background: #fb923c; border-radius: 3px; }
+    #toasts::-webkit-scrollbar-track, .hand::-webkit-scrollbar-track, #players::-webkit-scrollbar-track { background: transparent; }
+  }
+  #announce { position: absolute; left: 12px; width: 960px; top: 16px; display: flex; justify-content: center; pointer-events: none; z-index: 25; }
+  #announce[hidden] { display: none; }
+  #announce div { background: #111827f2; border: 2px solid #fb923c; border-radius: 10px; padding: 8px 16px; max-width: 900px; animation: announce 6s both; }
+  @keyframes announce { 0% { opacity: 0; transform: translateY(-20px); } 6%, 90% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+  #announce img, .history img { width: 26px; height: 26px; vertical-align: middle; }
+  .history { width: 100%; font-size: 12px; text-align: left; }
+  .history > div { border-top: 1px solid #ffffff22; padding: 4px 0; }
+  .history i.deed.mini { width: 24px; }
+  .history .deed.mini span { font-size: 11px; min-width: 20px; }
+
+  /* ประวัติดีลเลื่อนแยกจากรายชื่อผู้เล่น */
+  #players.box:not(.building) { overflow: hidden; }
+  #players.box > h3, #players.box > p, .player { flex: none; }
+  .player { padding: 2px 8px; font-size: 13px; line-height: 1.35; }
+  .history { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #fb923c transparent; }
+
+  /* การ์ดขนาดเล็กลง */
+  .deed { width: 52px; }
+  .deed span { min-width: 34px; bottom: 5px; font-size: 17px; }
+  .shoptile { width: 64px; height: 64px; }
+  .got { width: 68px; height: 68px; }
+  .deed.mini { width: 32px; }
+  .deed.mini span { min-width: 24px; bottom: 2px; font-size: 12px; }
+  i.deed.mini { width: 26px; }
+  .chips button[data-tile] img { width: 32px; height: 32px; }
+  .toast img { width: 24px; height: 24px; }
+  .history i.deed.mini { width: 22px; }
+  .history img { width: 22px; height: 22px; }
+
+  /* ===== แผนที่เต็มจอ เมนูลอยทับ ===== */
+  #game { display: block; padding: 0; }
+  #board { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; }
+  #top { position: absolute; right: 12px; top: 12px; width: 284px; height: 48px; border: 0; background: #111827cc; gap: 4px; }
+  #fsBtn, #exportBtn, #menuBtn { font: 14px system-ui, sans-serif; padding: 8px; border: 0; border-radius: 6px; background: #fff; color: #111; cursor: pointer; }
+  #players.box { position: absolute; right: 12px; top: 72px; width: 284px; height: 480px; border: 0; background: #1f2a37d9; }
+  /* วางภาพออกแบบของคุณที่ assets/menu.png (ถ้าไม่มีไฟล์จะใช้สีพื้น) */
+  #cards.box { position: absolute; left: 12px; bottom: 12px; width: 1256px; height: 144px; border: 0; padding: 4px 12px 4px 8px; background: url(assets/menu.png) center / 100% 100% no-repeat, #3c3f33ee; }
+  #announce { width: 960px; }
+  #modal { left: 300px; }
+  #toasts { left: 718px; width: 258px; bottom: 168px; max-height: 240px; }
+
+  /* ปุ่มต้องอยู่เหนือกระดาน */
+  #top { z-index: 10; }
+  /* แสดงแผนที่ assets/boardmap.png */
+
+  /* รายชื่อผู้เล่นโปร่งใส เห็นเฉพาะการ์ด */
+  #game { overflow: hidden; }
+  #players.box { background: none; height: 364px; padding: 0; transition: transform .35s ease; }
+  #players h3 { align-self: center; background: #111827e6; border-radius: 20px; padding: 2px 16px; }
+  #players .player { background: #1f2a37f0; }
+  #players .player.active { background: #374151; }
+  /* ประวัติดีล แยกจากผู้เล่น */
+  #history { position: absolute; right: 12px; top: 444px; width: 284px; max-height: 124px; overflow-y: auto; padding: 6px 8px; border-radius: 8px; background: #111827e6; font-size: 12px; scrollbar-width: thin; scrollbar-color: #fb923c transparent; transition: transform .35s ease; }
+  #history[hidden] { display: none; }
+  #history > div { border-top: 1px solid #ffffff22; padding: 4px 0; }
+  #history img { width: 22px; height: 22px; vertical-align: middle; }
+  #history i.deed.mini { width: 22px; }
+  #history .deed.mini span { font-size: 11px; min-width: 20px; }
+  /* แผงเทรดเลื่อนเข้ามาแทนรายชื่อ */
+  #builder { position: absolute; right: 12px; top: 72px; width: 284px; height: 496px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; align-items: center; padding: 8px; border-radius: 10px; background: #1f2a37f5; font-size: 14px; z-index: 12; scrollbar-width: thin; scrollbar-color: #fb923c transparent; transform: translateX(320px); visibility: hidden; transition: transform .35s ease, visibility .35s; }
+  #game.trading #builder { transform: none; visibility: visible; }
+  #game.trading #players, #game.trading #history { transform: translateX(320px); }
+  /* แผงล่างชิดขอบจอ */
+  #cards.box { left: 0; bottom: 0; width: 1280px; border-radius: 16px 16px 0 0; padding: 4px 12px 4px 8px; }
+  #cards .me { flex: none; width: 152px; margin: 4px 0; display: flex; flex-direction: column; justify-content: center; gap: 4px; text-align: center; background: #111827cc; border: 3px solid; border-radius: 12px; font-size: 18px; }
+  #toasts { bottom: 152px; }
+
+  /* แผงล่างใช้เฉพาะ menu.png ไม่มีพื้นที่โค้ดวาดเอง */
+  #cards.box { background: url(assets/menu.png) center / 100% 100% no-repeat; border-radius: 0; }
+  #cards .me { background: none; border: 0; }
+  #cards .me, #cards .bar { text-shadow: 0 1px 2px #000, 0 0 4px #000; }
+
+  #year { position: absolute; left: 12px; top: 12px; z-index: 10; padding: 6px 20px; border-radius: 20px; background: #111827e6; border: 2px solid #facc15; font-size: 18px; font-weight: bold; }
+  #year[hidden] { display: none; }
+  #cards .bar > span { display: none; }
+
+  /* ปุ่ม action: ไล่สี มีเส้นขอบนอก กดแล้วยุบ */
+  #next, .bar button, #send, #cancel, .toast button, #again { font-weight: bold; color: #fff; cursor: pointer; border: 2px solid #fff3; outline: 2px solid #7c2d12; outline-offset: 0; border-radius: 10px; background: linear-gradient(#fdba74, #f97316 45%, #c2410c); box-shadow: 0 4px 0 2px #7c2d12; text-shadow: 0 1px 2px #0008; }
+  #next:hover:not(:disabled), .bar button:hover, #send:hover, #cancel:hover, .toast button:hover, #again:hover { filter: brightness(1.12); }
+  #next:active:not(:disabled), .bar button:active, #send:active, #cancel:active, .toast button:active, #again:active { transform: translateY(3px); box-shadow: 0 1px 0 2px #7c2d12; }
+  #next:disabled { color: #d1d5db; cursor: default; background: linear-gradient(#9ca3af, #6b7280 45%, #4b5563); outline-color: #1f2937; box-shadow: 0 4px 0 2px #1f2937; }
+  #cancel, .toast button[data-drop] { background: linear-gradient(#9ca3af, #6b7280 45%, #4b5563); outline-color: #1f2937; box-shadow: 0 4px 0 2px #1f2937; }
+  .toast button { margin-bottom: 6px; }
+  #send, #cancel { padding: 5px 14px; margin: 2px 4px 8px; }
+
+  /* ปุ่ม action สีเขียวสว่าง */
+  #next:not(:disabled), .bar button, #send, .toast button:not([data-drop]), #again { background: linear-gradient(#bbf7d0, #22c55e 40%, #16a34a); outline-color: #14532d; box-shadow: 0 4px 0 2px #14532d; }
+  #next:active:not(:disabled), .bar button:active, #send:active, .toast button:not([data-drop]):active, #again:active { box-shadow: 0 1px 0 2px #14532d; }
+
+  /* เส้นขอบนอกของปุ่มเป็นสีดำ */
+  #next, #next:disabled, .bar button, #send, #cancel, .toast button, #again { outline-color: #000 !important; box-shadow: 0 4px 0 2px #000 !important; }
+  #next:active:not(:disabled), .bar button:active, #send:active, #cancel:active, .toast button:active, #again:active { box-shadow: 0 1px 0 2px #000 !important; }
+
+  /* ===== ธีมครีมกับไม้ ให้เข้ากับ menu.png ===== */
+  #game { --cream: linear-gradient(#fff3d6, #fde7b8); --wood: linear-gradient(#a85a30, #6b2f18); --line: #c9884f; --ink: #4a2414; }
+
+  /* ป้ายปีและแถบปุ่มบน: พื้นไม้ */
+  #year, #top { background: var(--wood); border: 3px solid var(--line); outline: 2px solid #000; color: #fff3d6; }
+  #top { border-radius: 12px; align-items: center; justify-content: center; }
+  #fsBtn, #exportBtn, #menuBtn { background: var(--cream); color: var(--ink); font-weight: bold; }
+
+  /* กล่องข้อมูล: พื้นครีม */
+  #players .player, #history, #builder, .toast, #modal, #announce div { background: var(--cream); color: var(--ink); border: 3px solid var(--line); outline: 2px solid #000; box-shadow: 0 4px 10px #0005; }
+  #players .player.active { background: #fffaf0; box-shadow: 0 0 0 4px #facc15, 0 4px 10px #0005; }
+  /* แถบสีประจำตัวผู้เล่น (สีเส้นมาจาก inline style) */
+  #players .player { border-width: 2px 2px 2px 10px; }
+  .player > b, .toast > b, #announce b, #history div b, #modal .row b { filter: brightness(.7); }
+  .side { background: #fff9; }
+  #builder h3, #modal h2 { color: #8a2c12; }
+  .chips { color: var(--ink); }
+  #history > div, #modal .row { border-color: #4a241433; }
+  #toasts, .hand, #history, #builder { scrollbar-color: #a85a30 transparent; }
+  #toasts::-webkit-scrollbar-thumb, .hand::-webkit-scrollbar-thumb { background: #a85a30; }
+
+  /* ===== ลำดับความสำคัญ: แผงล่างและปุ่มหลักเด่น ส่วนอื่นเรียบ ===== */
+  #year, #top { background: none; border: 0; outline: 0; box-shadow: none; color: #4a2414; }
+  #year { padding: 4px 8px; font-size: 20px; }
+  #top { justify-content: flex-end; }
+  #fsBtn, #exportBtn, #menuBtn { background: #fff9; color: #4b5563; font-size: 12px; font-weight: normal; padding: 6px 8px; }
+
+  #players .player, #history, #builder, .toast, #modal, #announce div { background: #fffaf0; border: 1px solid #0000001f; outline: 0; box-shadow: 0 1px 4px #0002; }
+  .toast { border-left: 4px solid #c9884f; }
+
+  /* การ์ดผู้เล่น: เว้นระยะ และมีที่ให้เงากับกรอบ ไม่โดนตัด */
+  #players.box { gap: 8px; padding: 4px; top: 68px; right: 8px; width: 292px; height: 388px; }
+  #players .player { border-width: 0 0 0 5px; opacity: .88; }
+  #players .player.active { opacity: 1; background: #fff; box-shadow: 0 0 0 2px #f59e0b, 0 2px 8px #0003; }
+  #history { top: 464px; max-height: 104px; }
+
+  /* ===== ฟอนต์ ===== */
+  #game, #game *, #board text { font-family: 'Kanit', system-ui, sans-serif !important; }
+  #year span:first-child, #modal h2, #builder h3, #cards .me b { font-family: 'Chonburi', 'Kanit', serif !important; }
+
+  /* แคปซูลปี + เฟส */
+  #year { display: flex; gap: 6px; padding: 0; background: none; }
+  #year[hidden] { display: none; }
+  #year span { padding: 4px 18px; border-radius: 20px; font-size: 16px; white-space: nowrap; }
+  #year span:first-child { background: #1f2a44; color: #fff; border: 2px solid #000; }
+  #year .phase { background: #fde9b0; color: #4a2414; border: 2px solid #d99a2b; font-weight: 700; }
+
+  /* การ์ดผู้เล่น: พื้นอ่อนตามสี ป้ายชื่อสีเข้ม ช่องเงินและที่ดิน */
+  #players.box { gap: 7px; }
+  #players .player, #players .player.active { opacity: 1; padding: 5px 8px; text-align: left; border: 2px solid var(--c); border-radius: 14px; background: linear-gradient(#fff, color-mix(in srgb, var(--c) 28%, #fff)); }
+  #players .player.active { box-shadow: 0 0 0 3px #facc15, 0 3px 10px #0004; }
+  #players .player > b { display: flex; align-items: center; justify-content: space-between; filter: none; color: #fff; background: var(--c); border-radius: 8px; padding: 0 10px; font-size: 15px; line-height: 22px; text-shadow: 0 1px 2px #0006; }
+  #players .player > b::after { content: ''; width: 10px; height: 10px; border-radius: 50%; background: var(--c); border: 2px solid #fff; }
+  .stats { display: flex; gap: 5px; margin-top: 4px; }
+  .stats span { background: #fff; border: 1px solid #0000001a; border-radius: 8px; padding: 0 8px; font-size: 15px; line-height: 26px; color: #1f2937; white-space: nowrap; }
+  .stats .cash { flex: 1; text-align: center; font-weight: 700; font-size: 17px; }
+
+  /* Chonburi ใช้เฉพาะเลขบนการ์ดโฉนด */
+  #year span:first-child, #modal h2, #builder h3, #cards .me b { font-family: 'Kanit', system-ui, sans-serif !important; font-weight: 700; }
+  #game .deed span { font-family: 'Chonburi', 'Kanit', serif !important; }
+
+  /* การ์ดผู้เล่น: สีพื้นเรียบ เส้นขอบสีเข้มกว่า ไม่มีกรอบทอง */
+  #players .player, #players .player.active { background: var(--c); border: 3px solid color-mix(in srgb, var(--c) 60%, #000); box-shadow: 0 2px 6px #0003; }
+  #players .player > b { background: color-mix(in srgb, var(--c) 72%, #000); }
+
+  /* ปุ่มส่ง/ยกเลิก ตรึงไว้ล่างสุดของเมนูเทรด */
+  #builder > * { flex: none; }
+  #builder > .chips:last-child { position: sticky; bottom: -8px; z-index: 2; align-self: stretch; margin: auto -8px -8px; padding: 10px 8px 12px; background: #fffaf0; border-top: 2px solid #c9884f55; }
+  #builder > .chips:last-child button { margin: 0 6px; }
+
+  /* ===== ช่องทรัพย์สิน: แยกโฉนดกับป้ายร้าน ===== */
+  .group { flex: 0 1 auto; min-width: 0; display: flex; flex-direction: column; background: #ffffff80; border: 2px solid #c9884f; border-radius: 10px; padding: 2px 6px; }
+  .group small { color: #4a2414; font-size: 12px; font-weight: 700; line-height: 16px; white-space: nowrap; }
+  .group > div { display: flex; align-items: center; gap: 8px; overflow-x: auto; padding: 12px 10px 4px 4px; scrollbar-width: thin; scrollbar-color: #a85a30 transparent; }
+  .group.deeds { flex: 1 1 0; }
+  .group.shops { flex: 1 1 0; border-color: #16a34a; }
+  .hand:has(.group) { padding: 0; gap: 14px; justify-content: flex-start; }
+  .group .shoptile, .group .deed { flex: none; }
+
+  /* ป้ายร้านซ้อนกัน และจำนวนที่มุมขวาบน */
+  .shoptile { position: relative; margin-right: 6px; }
+  .shoptile img.top { position: relative; }
+  .shoptile img.under { position: absolute; left: 0; top: 0; filter: brightness(.7); }
+  .shoptile img.u1 { transform: translate(5px, -4px); }
+  .shoptile img.u2 { transform: translate(10px, -8px); filter: brightness(.55); }
+  .shoptile span { top: -8px; right: -12px; bottom: auto; z-index: 2; background: #b91c1c; color: #fff; border: 2px solid #fff; border-radius: 12px; font-size: 13px; line-height: 18px; padding: 0 6px; }
+  .ghost { transform-origin: 50% 0; transform: translate(-50%, -20%) scale(1.1); }
+
+  /* ป้ายชื่อยาวเท่าชื่อ ไม่มีวงกลมซ้ำ */
+  #players .player > b { display: inline-block; }
+  #players .player > b::after { content: none; }
+
+  /* ปุ่ม action แบบเรียบ */
+  #next, .bar button, #send, #cancel, .toast button, #again { background: #2f9e57 !important; border: 2px solid #4a2414; outline: 0; border-radius: 10px; text-shadow: none; box-shadow: 0 2px 0 #4a2414 !important; }
+  #cancel, .toast button[data-drop] { background: #8b6a55 !important; }
+  .toast button[data-edit] { background: #d08a2e !important; }
+  #next:disabled { background: #b7a793 !important; color: #f8f1e4; }
+  #next:active:not(:disabled), .bar button:active, #send:active, #cancel:active, .toast button:active, #again:active { box-shadow: 0 0 0 #4a2414 !important; transform: translateY(2px); }
+
+  /* แจ้งเตือนดีล: เลื่อนแล้วหยุดพอดีทีละดีล */
+  #toasts { overflow: visible; max-height: none; gap: 4px; }
+  #toasts .list { position: relative; max-height: 220px; overflow-y: auto; scroll-snap-type: y mandatory; display: flex; flex-direction: column; gap: 8px; padding-right: 2px; scrollbar-width: thin; scrollbar-color: #a85a30 transparent; }
+  .toast { scroll-snap-align: start; scroll-snap-stop: always; }
+  .toast div { margin-top: 2px; }
+  .pager { display: flex; justify-content: space-between; align-items: center; background: #fffaf0; color: #4a2414; border: 1px solid #c9884f; border-radius: 8px; padding: 2px 4px; font-weight: 700; }
+  .pager button { font: inherit; border: 0; background: #c9884f; color: #fff; border-radius: 6px; padding: 0 16px; cursor: pointer; }
+
+  #toasts .list { max-height: none; }
+  .toast { box-sizing: border-box; animation: none; }
+
+  /* avatar ด้านซ้ายของการ์ดผู้เล่น: ซูมให้เห็นหน้า */
+  #players .player, #players .player.active { display: flex; align-items: center; gap: 6px; padding: 4px 6px 4px 4px; }
+  .avatar { flex: none; width: 56px; height: 56px; border-radius: 50%; border: 2px solid #fff; background-color: #fff3d6; background-size: 200%; background-position: 52% 0; background-repeat: no-repeat; }
+  .player .info { flex: 1; min-width: 0; }
+  .stats { gap: 3px; }
+  .stats span { padding: 0 5px; font-size: 13px; }
+  .stats .cash { font-size: 15px; }
+
+  /* avatar เต็มภาพ ไม่ครอป ไม่ใส่กรอบวงกลม ชิดขอบล่างการ์ด */
+  .avatar { align-self: flex-end; width: 68px; height: 68px; margin: -2px 0 -4px -2px; border: 0; border-radius: 0; background-color: transparent; background-size: contain; background-position: center bottom; }
+
+  /* 5 คนต้องพอดีกรอบ: การ์ดสูง 66 x 5 + ระยะห่าง 6 x 4 = 354 (กรอบ 388) */
+  #players.box { gap: 6px; }
+  #players .player, #players .player.active { box-sizing: border-box; height: 66px; padding: 0 6px 0 2px; }
+  .avatar { width: 64px; height: 60px; margin: 0; }
+  #players .player > b { font-size: 13px; line-height: 19px; }
+  .stats { margin-top: 3px; }
+  .stats span { line-height: 24px; }
+
+  /* ชี้การ์ดผู้เล่น: เลื่อนออกมาทางซ้าย (เผื่อที่ในกรอบ ไม่ให้โดนตัด) */
+  #players.box { width: 304px; padding-left: 16px; }
+  #players .player { transition: transform .18s ease; }
+  #players .player:hover { transform: translateX(-12px); }
+
+  /* ชื่อสีขาวบนแถบสีเข้ม และป้าย "คุณ" */
+  #players .player .info > b { display: inline-flex; align-items: center; gap: 6px; color: #fff; background: color-mix(in srgb, var(--c) 65%, #000); border-radius: 8px; padding: 0 8px; font-size: 13px; line-height: 19px; }
+  .badge { font-style: normal; font-size: 11px; line-height: 15px; padding: 0 7px; border-radius: 10px; background: #fff; color: #111827; }
+
+  /* ปุ่มหลังกดจบการแลก: ปุ่มสีครีม ยุบลง */
+  #next.done { background: #fff3d6 !important; color: #1f6b39; border: 3px dashed #2f9e57; box-shadow: none !important; transform: translateY(2px); line-height: 1.2; }
+  #next.done small { display: block; font-size: 11px; font-weight: 400; }
+
+  /* สรุปรายได้: เด้งขึ้น แล้วแถวเลื่อนเข้าทีละคน */
+  #modal { animation: pop .45s cubic-bezier(.2, 1.3, .4, 1) both; }
+  #modal .row { animation: rowin .35s ease-out both; }
+  #modal.leave { animation: leave .4s ease-in forwards; }
+  @keyframes pop { from { opacity: 0; transform: translateY(60px) scale(.85); } }
+  @keyframes rowin { from { opacity: 0; transform: translateX(-24px); } }
+  @keyframes leave { to { opacity: 0; transform: translateY(-40px) scale(.95); } }
+
+  /* ฉากเปลี่ยนปี 2.2 วินาที */
+  #curtain { position: absolute; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; background: radial-gradient(#7a2e18, #2a0f08); animation: curtain 2.2s ease both; }
+  #curtain[hidden] { display: none; }
+  #curtain div { display: flex; flex-direction: column; align-items: center; color: #fde9b0; animation: yearin .8s .35s cubic-bezier(.2, 1.3, .4, 1) both; }
+  #curtain small { font-size: 24px; }
+  #curtain b { font-size: 96px; line-height: 1.3; text-shadow: 0 6px 0 #0006; }
+  @keyframes curtain { 0% { opacity: 0; } 18%, 75% { opacity: 1; } 100% { opacity: 0; } }
+  @keyframes yearin { from { opacity: 0; transform: scale(1.8); } }
+
+  /* ป้ายร้านที่เพิ่งได้: เด้งขึ้นเหนือแผง แล้วบินลงกลุ่มป้ายร้าน */
+  #incoming { position: absolute; left: 0; width: 1280px; bottom: 170px; display: flex; justify-content: center; gap: 10px; z-index: 30; pointer-events: none; animation: incoming 2.2s ease-in both; }
+  #incoming img { filter: drop-shadow(0 8px 8px #0008); }
+  @keyframes incoming { 0%, 68% { transform: none; opacity: 1; } 100% { transform: translate(180px, 150px) scale(.45); opacity: 0; } }
+  .shoptile.new { animation: arrive .45s 1.9s ease-out both; }
+  @keyframes arrive { from { opacity: 0; transform: translateY(-14px) scale(1.25); } }
+
+  /* ป้ายคั่นช่วง */
+  .banner { position: absolute; left: 0; top: 250px; width: 1280px; z-index: 40; pointer-events: none; display: flex; justify-content: center; background: linear-gradient(90deg, transparent, #2a0f08cc 25%, #2a0f08cc 75%, transparent); animation: banner 1.7s ease both; }
+  .banner span { padding: 10px; font-size: 30px; font-weight: 700; color: #fde9b0; }
+  @keyframes banner { 0% { opacity: 0; transform: translateX(-60px); } 18%, 80% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateX(60px); } }
+
+  /* การ์ดผู้เล่นที่จบการแลกแล้ว */
+  #players .player { position: relative; }
+  #players .player.done { filter: grayscale(.75) brightness(.8); }
+  #players .player.done::after { content: '✓ จบการแลก'; position: absolute; right: 6px; top: 3px; font-size: 11px; font-weight: 700; line-height: 18px; padding: 0 8px; border-radius: 10px; background: #166534; color: #fff; border: 1px solid #fff; }
+
+  /* ป้ายคั่นขนาดเล็ก */
+  .banner.small { top: 270px; left: 340px; width: 600px; }
+  .banner.small span { font-size: 20px; padding: 6px; }
+
+  /* คำแนะนำกลางจอด้านบน */
+  #hint { position: absolute; left: 310px; width: 660px; top: 14px; display: flex; justify-content: center; pointer-events: none; z-index: 11; }
+  #hint[hidden] { display: none; }
+  #hint span { background: #111827d9; color: #fff; border-radius: 20px; padding: 3px 18px; font-size: 14px; white-space: nowrap; }
+  #announce { top: 56px; }
+
+  /* แจ้งเตือนดีล: ทึบ และมีตัวนับ */
+  .toast, .toast.sent { opacity: 1; background: #fffaf0; }
+  #toasts .count { align-self: flex-end; display: flex; align-items: center; gap: 6px; background: #4a2414; color: #fff3d6; border: 2px solid #000; border-radius: 20px; padding: 2px 6px 2px 12px; font-weight: 700; }
+  #toasts .count b { min-width: 22px; line-height: 22px; border-radius: 11px; text-align: center; background: #dc2626; color: #fff; }
+  #toasts .count span { font-weight: 400; font-size: 11px; opacity: .85; padding-right: 4px; }
+
+  /* ที่ว่างแทนปุ่ม ช่องทรัพย์สินจะกว้างเท่าเดิม */
+  #cards .slot { flex: none; width: 160px; }
+
+  /* ป้ายใหม่: ค่อย ๆ ดันใบข้าง ๆ ออกแล้วแทรกเข้าไป / ชนิดที่มีอยู่แล้วเด้งรับ */
+  .shoptile.new { animation: insert .5s ease-out both; }
+  @keyframes insert { from { width: 0; margin-left: -8px; margin-right: 0; opacity: 0; transform: translateY(-20px); } }
+  .shoptile.bump { animation: bump .4s ease-out; }
+  @keyframes bump { 45% { transform: translateY(-10px) scale(1.15); } }
+
+  /* เงินเข้า/ออก ลอยบนการ์ดผู้เล่น */
+  .money-float { position: absolute; right: 18px; z-index: 50; pointer-events: none; font-size: 24px; font-weight: 700; padding: 0 10px; border-radius: 10px; background: #fff; border: 2px solid; animation: money 2.2s ease-out both; }
+  .money-float.plus { color: #15803d; }
+  .money-float.minus { color: #dc2626; }
+  @keyframes money { 0% { opacity: 0; transform: translateY(18px) scale(.7); } 15% { opacity: 1; transform: scale(1.15); } 30%, 75% { opacity: 1; transform: translateY(-6px); } 100% { opacity: 0; transform: translateY(-34px); } }
+
+  /* ฉากสรุปจบเกม */
+  #finale { position: absolute; inset: 0; z-index: 55; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; background: radial-gradient(#8a3518, #2a0f08 75%); color: #fde9b0; animation: finale .8s ease both; }
+  #finale[hidden] { display: none; }
+  #finale h1 { font-size: 40px; }
+  .podium { display: flex; align-items: flex-end; justify-content: center; gap: 16px; }
+  .rank { width: 210px; display: flex; flex-direction: column; align-items: center; padding: 10px; border-radius: 18px; background: #fffaf0; color: #3b1d10; border: 5px solid var(--c); animation: rise .6s cubic-bezier(.2, 1.3, .4, 1) both; }
+  .rank.winner { width: 250px; border-color: #facc15; box-shadow: 0 0 36px #facc15aa; }
+  .rank img { height: 170px; width: 100%; object-fit: contain; }
+  .rank.winner img { height: 220px; }
+  .rank .place { font-size: 20px; font-weight: 700; }
+  .rank .who { display: flex; gap: 6px; align-items: center; font-weight: 700; background: var(--c); color: #fff; padding: 0 12px; border-radius: 8px; }
+  .rank .badge { border: 1px solid #0003; }
+  .rank .total { font-size: 30px; font-weight: 700; }
+  #finale #again { font-size: 20px; padding: 8px 40px; }
+  @keyframes finale { from { opacity: 0; } }
+  @keyframes rise { from { opacity: 0; transform: translateY(120px); } }
+
+  /* เงินเข้า/ออก: ตัวหนังสือล้วน ขอบขาว */
+  .money-float { background: none; border: 0; padding: 0; font-size: 28px; -webkit-text-stroke: 5px #fff; paint-order: stroke fill; }
+  #curtain b { font-size: 72px; }
+
+  /* ปุ่มคู่มือ และหน้าคู่มือ */
+  #guideBtn { font: bold 14px system-ui, sans-serif; padding: 6px 14px; border: 2px solid #4a2414; border-radius: 10px; background: #fff3d6; color: #4a2414; cursor: pointer; }
+  #guide { position: absolute; inset: 0; z-index: 65; background: #000a; display: flex; align-items: center; justify-content: center; }
+  #guide[hidden] { display: none; }
+  #guide .sheet { position: relative; width: 900px; max-height: 660px; overflow-y: auto; padding: 20px 32px; border-radius: 16px; background: #fff8e7; color: #3b1d10; border: 4px solid #c9884f; font-size: 15px; }
+  #guide h2 { font-size: 26px; } #guide h3 { margin: 10px 0 4px; color: #8a2c12; }
+  #guide p { margin: 4px 0; } #guide ol { padding-left: 22px; }
+  #guide .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+  #guide table { width: 100%; border-collapse: collapse; text-align: center; margin-bottom: 10px; }
+  #guide th, #guide td { border: 1px solid #c9884f; padding: 4px; }
+  #guideClose { position: absolute; right: 12px; top: 12px; width: 32px; height: 32px; border-radius: 50%; border: 0; background: #8a2c12; color: #fff; cursor: pointer; }
+
+  /* ทรัพย์สินเยอะ: 2 แถว ขนาดเล็ก ไม่โดนตัด */
+  .group.dense > div { flex-wrap: wrap; align-content: center; overflow: visible; gap: 4px 3px; padding: 8px 4px 2px; }
+  .group.dense .deed { width: 30px; }
+  .group.dense .deed span { min-width: 22px; bottom: 2px; font-size: 12px; border-width: 1px; }
+  .group.dense .deed:hover, .group.dense .deed.on { transform: translateY(-3px); }
+  .group.shops.dense > div { column-gap: 0; row-gap: 8px; }
+  .group.dense .shoptile { width: 38px; height: 38px; margin-right: 12px; }
+  .group.dense .shoptile span { font-size: 10px; line-height: 13px; padding: 0 4px; border-width: 1px; top: -6px; right: -9px; }
+  .hand:not(:has(.group)) .shoptile { margin-right: 0; }
+
+  /* สรุปจบเกมแบบรายชื่อ */
+  .standings { width: 760px; display: flex; flex-direction: column; gap: 10px; }
+  #finale .rank, #finale .rank.winner { width: 100%; box-sizing: border-box; display: grid; grid-template-columns: 56px 80px 1fr 230px 160px; flex-direction: row; align-items: center; gap: 12px; padding: 4px 18px; border-width: 0 0 0 10px; border-radius: 14px; }
+  #finale .rank.winner { border: 4px solid #facc15; border-left: 10px solid var(--c); }
+  #finale .rank img, #finale .rank.winner img { width: 80px; height: 72px; object-fit: contain; }
+  #finale .rank .place { font-size: 28px; text-align: center; }
+  #finale .rank .who { justify-self: start; }
+  #finale .rank .total { font-size: 28px; text-align: right; }
+
+  /* ชั้นฉาก: แผนที่ รถ Mask และนก */
+  .scenery { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; pointer-events: none; }
+  #mapLayer { object-fit: cover; }
+  #maskLayer { object-fit: cover; }
+
+  /* ===== ฟอนต์หลัก: Playpen Sans Thai ===== */
+  #game, #game * { font-family: 'Playpen Sans Thai', system-ui, sans-serif !important; }
+  /* ยกเว้น: เลขบนกระดาน, เลขบนการ์ดโฉนด, ฉาก transition */
+  #game #board text, #game #curtain, #game #curtain *, #game .banner, #game .banner * { font-family: 'Kanit', system-ui, sans-serif !important; }
+  #game .deed span { font-family: 'Chonburi', 'Kanit', serif !important; }
+
+  /* ไอคอนในการ์ดผู้เล่น */
+  .stats span { display: inline-flex; align-items: center; justify-content: center; gap: 3px; }
+  .stats img { width: 18px; height: 18px; object-fit: contain; }
+  .stats img.plot { width: 13px; height: 18px; object-fit: cover; border-radius: 2px; }
+
+  /* การ์ดโฉนดในช่องทรัพย์สิน: ขอบมน เส้นขาว */
+  .group .deed { border: 2px solid #fff; border-radius: 8px; box-shadow: 0 1px 4px #0006; background-origin: border-box; }
+  .group.dense .deed { border-width: 1.5px; border-radius: 5px; }
+
+  /* ชี้การ์ดผู้เล่น: ขอบขาวรอบนอก */
+  #players .player:hover { box-shadow: 0 0 0 3px #fff, 0 4px 12px #0006; }
+
+  /* การ์ดโฉนดทุกใบในแผงล่าง: ขอบมน เส้นขาว */
+  #cards .hand .deed { border: 3px solid #fff; border-radius: 9px; background-origin: border-box; box-shadow: 0 2px 6px #0007; }
+  #cards .hand .group.dense .deed { border-width: 1.5px; border-radius: 5px; }
+
+  /* เงินของเรามุมซ้ายล่าง: ไอคอนใหญ่ เลขทับด้านล่าง */
+  #cards .me { position: relative; display: block; }
+  #cards .me img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  #cards .me span { position: absolute; left: 0; right: 0; bottom: 10px; font-size: 24px; font-weight: 700; color: #fff; -webkit-text-stroke: 5px #3b1d10; paint-order: stroke fill; text-shadow: none; }
+
+  /* เลขเงินอยู่กึ่งกลางไอคอนพอดี ทั้งแนวตั้งและแนวนอน */
+  #cards .me span { top: 50%; bottom: auto; transform: translateY(-50%); text-align: center; line-height: 1; }
+
+  /* ===== ห้องออนไลน์ ===== */
+  #lobby { position: absolute; inset: 0; z-index: 70; display: flex; align-items: center; justify-content: center; background: #2a0f08cc; }
+  #lobby .card { width: 380px; display: flex; flex-direction: column; gap: 10px; padding: 24px; border-radius: 16px; background: #fff8e7; border: 4px solid #c9884f; color: #3b1d10; text-align: center; }
+  #lobby input, #lobby button { font-size: 16px; padding: 8px 12px; border-radius: 10px; border: 2px solid #4a2414; }
+  #lobby button { background: #2f9e57; color: #fff; font-weight: 700; cursor: pointer; }
+  #lobby button:disabled { opacity: .5; }
+  #lobby #lSolo { background: #8b6a55; font-size: 13px; }
+  #lobby .row { display: flex; gap: 8px; } #lobby .row input { flex: 1; min-width: 0; }
+  #lobby ol { text-align: left; padding-left: 28px; }
+  .net-note { position: absolute; left: 12px; top: 58px; z-index: 68; padding: 4px 14px; border-radius: 16px; background: #111827e6; color: #fff; font-size: 14px; }
+  /* ซ่อนเครื่องมือพัฒนา */
+#exportBtn, #menuBtn, #lobby #lSolo { display: none !important; }

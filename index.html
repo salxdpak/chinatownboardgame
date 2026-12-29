@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>โครงหน้าจอเกม</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chonburi&family=Playpen+Sans+Thai:wght@400;600;700&family=Kanit:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="style.css">
+
+</head>
+<body>
+  <div id="game">
+    <header id="top"><button id="exportBtn">Export กริด</button><button id="menuBtn">Export เมนู</button><button id="fsBtn">เต็มจอ</button></header>
+    <main id="board"></main>
+    <section id="cards" class="box">การ์ดของผู้เล่น</section>
+    <aside id="players" class="box">รายชื่อผู้เล่น</aside>
+  </div>
+
+<script src="rules.js"></script>
+<script src="script.js"></script>
+<script src="game.js"></script>
+<script src="traffic.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script src="net.js"></script>
+</body>
+</html>
