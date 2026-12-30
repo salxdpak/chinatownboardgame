@@ -48,7 +48,7 @@
     const [draw] = DEEDS[S.players.length][S.year];
     shuffle(S.deck);
     S.players.forEach(p => { p.offer = S.deck.splice(0, draw).sort((a, b) => a - b); p.picked = new Set(); p.ready = false; });
-    S.phase = 'deeds'; S.dealAt = Date.now(); S.busy = false;
+    S.phase = 'deeds'; S.dealAt = Date.now(); S.busy = false; S.blocks = [];
     render();
   }
   const keepCount = () => DEEDS[S.players.length][S.year][1];
@@ -189,7 +189,7 @@
         <div class="chips"><button data-side="${key}" data-money="-1">−</button> $${money(side.money)} <button data-side="${key}" data-money="1">+</button></div></div>`;
     };
     builder.innerHTML = `<h3>ข้อเสนอถึง ${S.players[d.to].name}</h3>${column('give', me, 'คุณให้')}${column('get', d.to, 'คุณขอ')}
-      <div class="chips"><button id="send">${d.edit ? 'ส่งข้อเสนอที่แก้' : 'ส่งข้อเสนอ'}</button><button id="cancel">ยกเลิก</button></div>`;
+      <div class="chips"><button id="send" ${isBlocked(d.to, me) ? 'disabled' : ''}>${isBlocked(d.to, me) ? '🚫 ถูกบล็อก' : d.edit ? 'ส่งข้อเสนอที่แก้' : 'ส่งข้อเสนอ'}</button><button id="cancel">ยกเลิก</button></div>`;
     builder.querySelectorAll('[data-side]').forEach(el => el.onclick = () => {
       const side = d[el.dataset.side], owner = S.players[el.dataset.side === 'give' ? me : d.to];
       if (el.dataset.cell) flip(side.cells, Number(el.dataset.cell));
@@ -382,7 +382,16 @@
     p.tiles.push(cell.shop); cell.shop = null; p.placed.delete(id);
     render();
   }
+  const isBlocked = (by, who) => !!S.blocks?.includes(by + '>' + who); // by บล็อก who
+  function toggleBlock(i) {
+    if (S.phase !== 'trade' || i === me || !S.players[i]) return;
+    const key = me + '>' + i;
+    if (S.blocks.includes(key)) S.blocks = S.blocks.filter(k => k !== key);
+    else { S.blocks.push(key); S.offers = S.offers.filter(o => !(o.from === i && o.to === me)); }
+    render();
+  }
   function submitOffer(offer, editId) {
+    if (isBlocked(offer.to, offer.from)) return render();
     offer.id = Date.now() + Math.random();
     S.offers = S.offers.filter(o => o.id !== editId); // แทนที่ข้อเสนอเดิม
     S.offers.push(offer);
@@ -548,13 +557,12 @@
     drawToasts();
     if (!S) {
       spotlight(null);
-      playersBox.innerHTML = '<p>รายชื่อผู้เล่น</p>';
-      cardsBox.innerHTML = `<div class="bar">เลือกจำนวนผู้เล่น ${[3, 4, 5].map(n => button(n + ' คน', 'start' + n)).join('')}</div>`;
-      [3, 4, 5].forEach(n => $('#start' + n).onclick = () => start(n));
+      playersBox.innerHTML = cardsBox.innerHTML = ''; // ยังไม่เริ่มเกม: หน้าห้องออนไลน์บังอยู่
       return;
     }
     playersBox.innerHTML = S.players.map((q, i) =>
       `<div class="player ${i === me ? 'active' : ''} ${S.phase === 'trade' && q.ready ? 'done' : ''}" data-p="${i}" style="--c:${COLORS[i]}">` +
+      (S.phase === 'trade' && i !== me ? `<button class="block ${isBlocked(me, i) ? 'on' : ''}" data-block="${i}" title="${isBlocked(me, i) ? 'ปลดบล็อก' : 'บล็อกข้อเสนอจากคนนี้'}">🚫</button>` : '') +
       `<i class="avatar" style="background-image:url(assets/avatar/avatar_${AVATARS[i]}.png)"></i><div class="info">` +
       `<b>${q.name}${i === me ? ' <em class="badge">คุณ</em>' : ''}${q.ready ? ' ✓' : ''}</b>` +
       `<div class="stats"><span class="cash" title="เงิน"><img src="assets/moneyicon.png" alt="เงิน">$${money(q.money)}</span><span title="โฉนด">🏠 ${ownedBy(i).length}</span><span title="ป้ายในมือ">🏪 ${q.tiles.length}</span></div></div></div>`).join('');
@@ -564,6 +572,7 @@
     });
 
     const p = S.players[me];
+    playersBox.querySelectorAll('[data-block]').forEach(el => el.onclick = e => { e.stopPropagation(); toggleBlock(Number(el.dataset.block)); });
     if (S.phase === 'trade') {
       playersBox.querySelectorAll('[data-p]').forEach(el => el.onclick = () => {
         const to = Number(el.dataset.p);
@@ -651,6 +660,17 @@
   }
   setupDebug();
   setupGuide();
+  $('#game').addEventListener('mouseover', e => {
+    const card = e.target.closest('.deed');
+    if (!card || !S || card.contains(e.relatedTarget)) return;
+    const id = Number(card.textContent);
+    if (cellG(id)) spotlight([id], [[id, '#fff']], '#fff', true);
+  });
+  $('#game').addEventListener('mouseout', e => {
+    const card = e.target.closest('.deed');
+    if (card && S && !card.contains(e.relatedTarget)) phaseLight();
+  });
+
   // ===== ออนไลน์: เครื่องเจ้าของห้องคำนวณ เครื่องอื่นส่งคำสั่งและวาดตาม =====
   const pack = () => JSON.stringify({ now: Date.now(), S }, (k, v) =>
     k === 'draft' || k === 'busy' || k === 'toastAt' ? undefined : v instanceof Set ? { set: [...v] } : v);
@@ -682,6 +702,7 @@
           const o = S.offers.find(x => x.id === c.id);
           if (o && o.to === seat) accept(o);
         } else if (c.t === 'drop') dropOffer(c.id);
+        else if (c.t === 'block') toggleBlock(c.target);
         else if (c.t === 'place') place(c.id, c.shop);
         else if (c.t === 'unplace') unplace(c.id);
       } finally {
@@ -700,6 +721,7 @@
       submitOffer = (offer, editId) => { send({ t: 'offer', offer, editId }); render(); };
       place = (id, shop) => { const p = S.players[me]; if (shop && !p.ready && S.cells[id]?.owner === me + 1 && !S.cells[id].shop) send({ t: 'place', id, shop }); };
       unplace = id => send({ t: 'unplace', id });
+      toggleBlock = target => send({ t: 'block', target });
     },
     apply(text) {
       const data = JSON.parse(text, (k, v) => v && v.set ? new Set(v.set) : v), next = data.S;
