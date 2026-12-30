@@ -223,12 +223,13 @@
   const toasts = document.createElement('div');
   toasts.id = 'toasts'; toasts.hidden = true;
   $('#game').appendChild(toasts);
+  const giver = (i, side) => `<div class="giver"><img class="face" src="assets/avatar/avatar_${AVATARS[i]}.png" alt=""><b style="color:${COLORS[i]}">${S.players[i].name}</b><span>ให้</span>${describe(side)}</div>`;
   function drawToasts() {
     const list = !S || S.phase !== 'trade' ? '' : S.offers.map((o, n) => {
       if (o.from !== me && o.to !== me) return '';
       const mine = o.from === me, other = mine ? o.to : o.from;
       return `<div class="toast ${mine ? 'sent' : ''}" style="border-color:${COLORS[other]}"><b style="color:${COLORS[other]}">${mine ? 'รอ ' + S.players[other].name + ' ตอบ' : 'ข้อเสนอจาก ' + S.players[other].name}</b>
-        <div>คุณได้ ${describe(mine ? o.get : o.give)}</div><div>คุณให้ ${describe(mine ? o.give : o.get)}</div>
+        ${giver(other, mine ? o.get : o.give)}${giver(me, mine ? o.give : o.get)}
         <div>${mine ? `<button data-edit="${n}">แก้ไข</button> <button data-drop="${n}">ถอน</button>` : `<button data-accept="${n}">รับ</button> <button data-edit="${n}">แก้ไข</button> <button data-drop="${n}">ปฏิเสธ</button>`}</div></div>`;
     }).join('');
     toasts.hidden = !list;
@@ -561,7 +562,7 @@
       return;
     }
     playersBox.innerHTML = S.players.map((q, i) =>
-      `<div class="player ${i === me ? 'active' : ''} ${S.phase === 'trade' && q.ready ? 'done' : ''}" data-p="${i}" style="--c:${COLORS[i]}">` +
+      `<div class="player ${i === me ? 'active' : ''} ${S.phase === 'trade' && isBlocked(me, i) ? 'iblock' : ''} ${S.phase === 'trade' && isBlocked(i, me) ? 'blockedme' : ''} ${S.phase === 'trade' && q.ready ? 'done' : ''}" data-p="${i}" style="--c:${COLORS[i]}">` +
       (S.phase === 'trade' && i !== me ? `<button class="block ${isBlocked(me, i) ? 'on' : ''}" data-block="${i}" title="${isBlocked(me, i) ? 'ปลดบล็อก' : 'บล็อกข้อเสนอจากคนนี้'}">🚫</button>` : '') +
       `<i class="avatar" style="background-image:url(assets/avatar/avatar_${AVATARS[i]}.png)"></i><div class="info">` +
       `<b>${q.name}${i === me ? ' <em class="badge">คุณ</em>' : ''}${q.ready ? ' ✓' : ''}</b>` +
