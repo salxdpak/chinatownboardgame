@@ -598,3 +598,23 @@
   .toast .giver img.face { width: 30px; height: 30px; object-fit: contain; border-radius: 50%; background: #fde9b0; }
   .toast .giver b { filter: brightness(.75); }
   .toast .giver span { opacity: .7; }
+
+  /* ป้ายบล็อก */
+  #players .player.iblock::before { content: 'บล็อก'; }
+  #players .player.blockedme::before { content: 'ถูกบล็อก'; }
+  #players .player.blockedme { filter: none; background: repeating-linear-gradient(45deg, color-mix(in srgb, var(--c) 45%, #4b5563) 0 10px, #374151 10px 20px); border: 3px dashed #dc2626; }
+
+  /* จบการแลก: ไม่มี badge ใช้เส้นขอบเหลือง */
+  #players .player.done { filter: none; }
+  #players .player.done::after { content: none; }
+  #players .player.done, #players .player.done:hover { border: 4px solid #facc15; box-shadow: 0 0 10px #facc15; }
+
+  /* ดีลใหม่: กล่องแจ้งเตือนสั่น */
+  #toasts.shake { animation: shake .7s ease; }
+  #toasts.shake .count b { animation: bump .6s ease; }
+  @keyframes shake { 15%, 55% { transform: translateX(-10px) rotate(-1.5deg); } 35%, 75% { transform: translateX(8px) rotate(1.5deg); } }
+
+  /* แจ้งว่าถูกปฏิเสธ (เห็นเฉพาะตัวเอง) */
+  .rejected { position: absolute; left: 50%; top: 100px; transform: translateX(-50%); z-index: 45; white-space: nowrap; pointer-events: none; padding: 6px 16px; border-radius: 12px; background: #fff1f2; color: #7f1d1d; border: 3px solid #dc2626; animation: rejected 4s ease both; }
+  .rejected img { width: 24px; height: 24px; vertical-align: middle; }
+  @keyframes rejected { 0% { opacity: 0; margin-top: -20px; } 8%, 88% { opacity: 1; margin-top: 0; } 100% { opacity: 0; } }
