@@ -76,6 +76,11 @@
     $('#next').disabled = true;
     setTimeout(() => { if (S === game) { S.busy = false; ready(i); } }, 320);
   }
+  function unready(i) {
+    if (S.phase !== 'place') return;
+    S.players[i].ready = false;
+    render();
+  }
   function dealShops() {
     let next = Math.max(Date.now(), ...Object.values(S.dropAt).map(t => t + DROP_STEP));
     S.players.flatMap(p => [...p.picked]).filter(id => !(id in S.dropAt)).sort((a, b) => a - b)
@@ -220,6 +225,17 @@
     history.innerHTML = `<b>ดีลที่เกิดขึ้น</b>` + (S.deals.map(o => `<div>ปี ${o.year} · ${dealText(o)}</div>`).join('') || '<div>ยังไม่มีดีล</div>');
   }
 
+  const seenRejects = new Set(), seenDeals = new Set();
+  function drawRejects() {
+    (S?.rejects || []).filter(r => r.from === me && !seenRejects.has(r.id) && Date.now() - r.at < 8000).forEach(r => {
+      seenRejects.add(r.id);
+      const el = document.createElement('div');
+      el.className = 'rejected';
+      el.innerHTML = `❌ <b style="color:${COLORS[r.to]}">${S.players[r.to].name}</b> ปฏิเสธดีล: คุณให้ ${describe(r.give)} ⇄ ขอ ${describe(r.get)}`;
+      $('#game').appendChild(el);
+      setTimeout(() => el.remove(), 4000);
+    });
+  }
   const toasts = document.createElement('div');
   toasts.id = 'toasts'; toasts.hidden = true;
   $('#game').appendChild(toasts);
@@ -260,6 +276,14 @@
       if (locked) return;
       items.forEach((el, i) => { if (Math.abs(el.offsetTop - box.scrollTop) < el.offsetHeight / 2) S.toastAt = i; });
     };
+    const fresh = mine.filter(o => o.to === me && !seenDeals.has(o.id));
+    fresh.forEach(o => seenDeals.add(o.id));
+    if (fresh.length) {
+      toasts.classList.remove('shake');
+      void toasts.offsetWidth; // เริ่มแอนิเมชันใหม่
+      toasts.classList.add('shake');
+      setTimeout(() => toasts.classList.remove('shake'), 800);
+    }
     toasts.querySelectorAll('[data-edit]').forEach(el => el.onclick = () => editOffer(S.offers[el.dataset.edit]));
     toasts.querySelectorAll('[data-accept]').forEach(el => el.onclick = () => accept(S.offers[el.dataset.accept]));
     toasts.querySelectorAll('[data-drop]').forEach(el => el.onclick = () => dropOffer(S.offers[el.dataset.drop].id));
@@ -399,6 +423,8 @@
     render();
   }
   function dropOffer(id) {
+    const rejected = S.offers.find(o => o.id === id && o.to === me);
+    if (rejected) S.rejects = [...(S.rejects || []).filter(r => Date.now() - r.at < 8000), { ...rejected, at: Date.now() }];
     S.offers = S.offers.filter(o => o.id !== id || (o.from !== me && o.to !== me));
     render();
   }
@@ -556,6 +582,7 @@
     $('#game').classList.toggle('trading', !!(S && S.phase === 'trade' && S.draft && S.draft.from === me));
     if (!S) history.hidden = true;
     drawToasts();
+    drawRejects();
     if (!S) {
       spotlight(null);
       playersBox.innerHTML = cardsBox.innerHTML = ''; // ยังไม่เริ่มเกม: หน้าห้องออนไลน์บังอยู่
@@ -602,12 +629,12 @@
     } else if (S.phase === 'place') {
       title = p.ready ? 'รอผู้เล่นคนอื่น (กด D เพื่อสลับ)' : 'ลากหรือคลิกป้ายไปวางในช่องของคุณ (คลิกซ้ำเพื่อเอาคืน)';
       body = [...new Set(p.tiles)].map(k => stackCard(k, count(p.tiles, k), `data-shop="${k}"`, k === p.selected ? 'on' : '')).join('');
-      label = 'วางเสร็จแล้ว'; action = () => ready(me); off = p.ready;
+      label = p.ready ? '✓ วางเสร็จแล้ว<small>กดเพื่อยกเลิก</small>' : 'วางเสร็จแล้ว'; action = () => p.ready ? unready(me) : ready(me);
     } else {
       title = S.phase === 'end' ? 'จบเกม' : 'สรุปรายได้';
     }
     cardsBox.innerHTML = `<div class="me" style="border-color:${COLORS[me]}"><img src="assets/moneyicon.png" alt="เงิน"><span>$${money(p.money)}</span></div><div class="main"><div class="bar"><span>${title}</span></div><div class="hand">${body}</div></div>${label ? button(label, 'next', off) : '<span class="slot"></span>'}`;
-    if (label) { $('#next').onclick = action; $('#next').classList.toggle('done', S.phase === 'trade' && p.ready); }
+    if (label) { $('#next').onclick = action; $('#next').classList.toggle('done', (S.phase === 'trade' || S.phase === 'place') && p.ready); }
     cardsBox.querySelectorAll('[data-deed]').forEach(el => el.onclick = () => togglePick(Number(el.dataset.deed)));
     cardsBox.querySelectorAll('[data-shop]').forEach(el => el.onpointerdown = e => startDrag(e, el.dataset.shop));
     drawDeals();
@@ -695,6 +722,7 @@
           const picked = new Set(c.picked.filter(id => p.offer.includes(id)));
           if (picked.size === keepCount()) { p.picked = picked; ready(seat); }
         } else if (c.t === 'ready' && S.phase === 'place' && !p.ready) ready(seat);
+        else if (c.t === 'unready') unready(seat);
         else if (c.t === 'done' && S.phase === 'trade') toggleDone(seat);
         else if (c.t === 'offer' && S.phase === 'trade') {
           const o = { ...c.offer, from: seat };
@@ -717,6 +745,7 @@
       local = me = seat;
       ready = () => send({ t: 'ready', picked: [...S.players[me].picked] });
       toggleDone = () => send({ t: 'done' });
+      unready = () => send({ t: 'unready' });
       accept = o => send({ t: 'accept', id: o.id });
       dropOffer = id => send({ t: 'drop', id });
       submitOffer = (offer, editId) => { send({ t: 'offer', offer, editId }); render(); };
@@ -731,6 +760,7 @@
       for (const id in next.dropAt) next.dropAt[id] += lag;
       Object.values(next.swap).forEach(x => x.at += lag);
       next.deals.forEach(x => x.at += lag);
+      next.rejects?.forEach(x => x.at += lag);
       const prev = S && { year: S.year, phase: S.phase, money: S.players.map(p => p.money) };
       if (S) { // เก็บสิ่งที่กำลังเลือกค้างไว้ในเครื่องนี้
         const old = S.players[me], now = next.players[me];
