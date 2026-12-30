@@ -14,29 +14,64 @@
   const clean = text => String(text).replace(/[<>&"']/g, '').slice(0, 12);
   const box = document.createElement('div');
   box.id = 'lobby';
-  box.innerHTML = `<div class="card"><h2>Chinatown</h2>
-    <input id="lName" maxlength="12" placeholder="ชื่อของคุณ">
-    <button id="lHost">สร้างห้อง</button>
-    <div class="row"><input id="lCode" maxlength="4" inputmode="numeric" placeholder="รหัสห้อง"><button id="lJoin">เข้าห้อง</button></div>
-    <p id="lInfo"></p><ol id="lList"></ol>
-    <button id="lStart" hidden>เริ่มเกม</button>
-    <button id="lSolo">เล่นเครื่องเดียว (ทดสอบ)</button></div>`;
+  box.innerHTML = `
+    <div class="card" id="pageHome"><h2>Chinatown</h2>
+      <input id="lName" maxlength="12" placeholder="ชื่อของคุณ">
+      <button id="lHost">สร้างห้องใหม่</button>
+      <div class="or">หรือ</div>
+      <div class="row"><input id="lCode" maxlength="4" inputmode="numeric" placeholder="รหัสห้อง"><button id="lJoin">เข้าห้อง</button></div>
+      <p id="lInfo"></p></div>
+    <div class="card" id="pageRoom" hidden>
+      <small>รหัสห้อง</small><div id="lCodeShow"></div>
+      <button id="lCopy" class="plain">คัดลอกรหัส</button>
+      <ol id="lList"></ol><p id="lWait"></p>
+      <button id="lStart" hidden>เริ่มเกม</button>
+      <button id="lLeave" class="leave">ออกจากห้อง</button></div>`;
   document.getElementById('game').appendChild(box);
   const $ = id => document.getElementById(id);
   const info = text => $('lInfo').textContent = text;
   const myName = () => $('lName').value.replace(/[<>&"']/g, '').trim().slice(0, 12);
-  const lock = on => ['lHost', 'lJoin', 'lSolo'].forEach(id => $(id).disabled = on);
-  const list = names => $('lList').innerHTML = names.map(n => `<li>${n}</li>`).join('');
+  const lock = on => ['lHost', 'lJoin'].forEach(id => $(id).disabled = on);
+  const list = names => $('lList').innerHTML = [0, 1, 2, 3, 4]
+    .map(i => names[i] ? `<li class="in">${names[i]}${i === 0 ? ' <em>เจ้าของห้อง</em>' : ''}</li>` : '<li>ว่าง</li>').join('');
   const toast = text => {
     const el = document.createElement('div');
     el.className = 'net-note'; el.textContent = text;
     document.getElementById('game').appendChild(el);
     setTimeout(() => el.remove(), 5000);
   };
-  // ปิดเมนูทดสอบ D ระหว่างเล่นออนไลน์ (กันแก้ข้อมูลเกม)
   const noDebug = () => { document.getElementById('debug')?.remove(); };
 
-  $('lSolo').onclick = () => box.remove();
+  // ไปหน้าห้อง
+  function showRoom(code, wait) {
+    $('pageHome').hidden = true; $('pageRoom').hidden = false;
+    $('lCodeShow').textContent = code;
+    $('lWait').textContent = wait;
+    $('lCopy').onclick = () => navigator.clipboard?.writeText(code).then(() => $('lCopy').textContent = 'คัดลอกแล้ว ✓');
+  }
+  // ปุ่มออก: ทำงานได้ทั้งในหน้าห้องและระหว่างเกม จบด้วยโหลดหน้าแรกใหม่
+  let leaving = false;
+  function setLeave(action) {
+    let btn = $('leaveBtn');
+    if (!btn) {
+      btn = document.createElement('button');
+      btn.id = 'leaveBtn'; btn.textContent = 'ออกจากห้อง';
+      $('top').prepend(btn);
+    }
+    const go = async () => {
+      leaving = true;
+      try { await action(); } finally { location.reload(); }
+    };
+    $('lLeave').onclick = go;
+    btn.onclick = () => { if (confirm('ออกจากเกมนี้ใช่ไหม')) go(); };
+  }
+  function closed() { // เจ้าของห้องปิดห้อง
+    if (leaving) return;
+    leaving = true;
+    toast('เจ้าของห้องปิดห้องแล้ว กำลังกลับหน้าแรก');
+    setTimeout(() => location.reload(), 2500);
+  }
+
   const problem = e => {
     info(String(e.message || e).toLowerCase().includes('permission') ? 'Firebase ไม่อนุญาต: ตรวจ Rules ของ chinatown_rooms' : 'เชื่อมต่อไม่ได้ ลองใหม่');
     lock(false);
@@ -64,10 +99,17 @@
       if (!room) throw new Error('no free code');
       await room.set({ meta: { created: Date.now(), started: false }, players: { s0: { name, online: true } } });
       presence(room.child('players/s0/online'));
+      showRoom(code, 'ต้องมี 3–5 คนจึงเริ่มได้');
+      setLeave(async () => {
+        await room.child('players/s0/online').onDisconnect().cancel();
+        await room.child('meta/hostOnline').onDisconnect().cancel();
+        await room.remove();
+      });
       presence(room.child('meta/hostOnline'));
       let seats = [], started = false;
       const online = {};
       room.child('players').on('value', snap => {
+        if (leaving) return;
         seats = seatList(snap.val());
         if (!started) {
           // คนที่ออกระหว่างรอ ให้คืนที่นั่ง
@@ -79,7 +121,6 @@
         }
         seats.forEach(x => online[x.key] = x.online);
       });
-      info(`รหัสห้อง ${code} · ต้องมี 3–5 คน`);
       $('lStart').onclick = async () => {
         started = true; $('lStart').disabled = true;
         const order = seats.slice(0, 5); // ที่นั่งในเกมเรียงตามลำดับเข้าห้อง
@@ -122,12 +163,18 @@
       });
       if (!result.committed || !key) { lock(false); return info(why || 'เข้าห้องไม่ได้'); }
       presence(room.child(`players/${key}/online`));
-      info('รอเจ้าของห้องเริ่มเกม');
+      showRoom(code, 'รอเจ้าของห้องเริ่มเกม');
+      setLeave(async () => {
+        const seatRef = room.child('players/' + key);
+        await seatRef.child('online').onDisconnect().cancel();
+        // ก่อนเริ่มเกมคืนที่นั่ง ระหว่างเกมเก็บไว้ให้กลับเข้ามาได้
+        if (seat < 0) await seatRef.remove(); else await seatRef.child('online').set(false);
+      });
       let seat = -1;
       room.child('players').on('value', snap => { if (seat < 0) list(seatList(snap.val()).map(x => clean(x.name))); });
       room.child('meta').on('value', snap => {
         const m = snap.val();
-        if (!m) return;
+        if (!m?.created) return closed();
         if (m.hostOnline === false && seat >= 0) toast('เจ้าของห้องหลุด รอสักครู่');
         if (!m.started || seat >= 0) return;
         seat = m.order.split(',').indexOf(key);
