@@ -52,18 +52,11 @@
   // ปุ่มออก: ทำงานได้ทั้งในหน้าห้องและระหว่างเกม จบด้วยโหลดหน้าแรกใหม่
   let leaving = false;
   function setLeave(action) {
-    let btn = $('leaveBtn');
-    if (!btn) {
-      btn = document.createElement('button');
-      btn.id = 'leaveBtn'; btn.textContent = 'ออกจากห้อง';
-      $('top').prepend(btn);
-    }
     const go = async () => {
       leaving = true;
       try { await action(); } finally { location.reload(); }
     };
     $('lLeave').onclick = go;
-    btn.onclick = () => { if (confirm('ออกจากเกมนี้ใช่ไหม')) go(); };
   }
   function closed() { // เจ้าของห้องปิดห้อง
     if (leaving) return;
