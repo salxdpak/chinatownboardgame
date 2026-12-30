@@ -552,5 +552,26 @@
   #lobby .row { display: flex; gap: 8px; } #lobby .row input { flex: 1; min-width: 0; }
   #lobby ol { text-align: left; padding-left: 28px; }
   .net-note { position: absolute; left: 12px; top: 58px; z-index: 68; padding: 4px 14px; border-radius: 16px; background: #111827e6; color: #fff; font-size: 14px; }
-  /* ซ่อนเครื่องมือพัฒนา */
-#exportBtn, #menuBtn, #lobby #lSolo { display: none !important; }
+
+  /* ปุ่มบล็อกมุมขวาบนของการ์ดผู้เล่น */
+  #players .player .block { position: absolute; right: 5px; top: 3px; width: 24px; height: 22px; padding: 0; border: 1px solid #0004; border-radius: 7px; background: #fff; font-size: 13px; line-height: 20px; cursor: pointer; opacity: .75; }
+  #players .player .block:hover { opacity: 1; }
+  #players .player .block.on { opacity: 1; background: #dc2626; border: 2px solid #fff; line-height: 18px; }
+  #players .player.done::after { right: 34px; }
+  #builder #send:disabled { background: #b7a793 !important; cursor: default; }
+  i.deed.mini { cursor: pointer; }
+
+  /* ===== หน้าแรก และ หน้าห้อง (คนละหน้า) ===== */
+  #lobby { background: linear-gradient(#2a0f08b3, #2a0f08e6), url(assets/boardmap.png) center / cover; }
+  #lobby .card[hidden] { display: none; }
+  #lobby h2 { font-size: 34px; color: #8a2c12; }
+  #lobby .or { font-size: 13px; opacity: .6; }
+  #pageRoom { width: 460px !important; }
+  #lCodeShow { font-size: 64px; font-weight: 700; letter-spacing: 12px; line-height: 1.1; color: #8a2c12; }
+  #lobby ol { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 6px; text-align: center; }
+  #lobby li { padding: 4px; border-radius: 10px; border: 2px dashed #c9884f; opacity: .5; }
+  #lobby li.in { border-style: solid; background: #fde9b0; opacity: 1; font-weight: 700; }
+  #lobby li em { font-style: normal; font-size: 11px; background: #8a2c12; color: #fff; border-radius: 8px; padding: 1px 8px; }
+  #lobby .plain { background: #c9884f; font-size: 13px; align-self: center; }
+  #lobby .leave { background: #b91c1c; }
+  #leaveBtn { font-size: 13px; padding: 6px 10px; border: 2px solid #4a2414; border-radius: 10px; background: #b91c1c; color: #fff; cursor: pointer; }
